@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import redisClient from "../config/redis.js";
-import { publishEndedContestProblems } from "../services/contestPublisher.js"; 
-import { finalizeEndedContests } from "../services/contestFinalizer.js";
-import { applyGravityToHotPosts } from "../services/communityService.js"; 
+import { publishEndedContestProblems } from "../features/contests/service/contestPublisher.js"; 
+import { finalizeEndedContests } from "../features/contests/service/contestFinalizer.js";
+import { applyGravityToHotPosts } from "../features/community/service/communityService.js"; 
 
 export const initCronJobs = () => {
     

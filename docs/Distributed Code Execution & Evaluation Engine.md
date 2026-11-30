@@ -126,7 +126,7 @@ The module separates lightweight metadata from heavy execution logs using the Bo
 - **Decoupled Leaderboard**: Rank calculations are strictly eventually consistent. They are pushed to a separate `leaderboard-queue`, preventing complex distributed locking mechanisms from blocking the primary evaluation thread.
 
 ## 10. Security Considerations
-- **Sandboxed Execution**: User code is executed in isolated Judge0 Docker containers with strict memory (e.g., 256MB) and time limits (e.g., 2.0s) to prevent fork bombs and crypto-mining abuse.
+- **Sandboxed Execution**: User code is submitted to the hosted Judge0 service with configured memory and time limits. Execution isolation is provided by the judge; the application never executes submissions locally.
 - **Atomic Rate Limiting**: Redis MULTI blocks are used to `INCR` and `EXPIRE` request counts atomically. Ephemeral runs are hard-capped at 2 per minute, and formal submissions are locked to prevent spam.
 - **Queue Backpressure Guard**: The API checks `dispatchQueue.getWaitingCount()` before accepting submissions. If the queue exceeds 5000 items, it rejects new submissions (503) to protect the Redis memory limit.
 

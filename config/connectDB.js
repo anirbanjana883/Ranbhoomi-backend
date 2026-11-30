@@ -1,12 +1,11 @@
+﻿import "./env.js";
 import mongoose from "mongoose";
-
-const connectDb = async () => {
-    try {
-        await mongoose.connect(process.env.MONGODB_URL)
-        console.log("DB connected successfully")
-    } catch (error) {
-        console.log(error)
-    }
+export default async function connectDb() {
+  mongoose.set("sanitizeFilter", true);
+  await mongoose.connect(process.env.MONGODB_URL, {
+    serverSelectionTimeoutMS: 10000, maxPoolSize: 20, minPoolSize: 2,
+    autoIndex: process.env.NODE_ENV !== "production",
+  });
+  console.log("MongoDB connected");
 }
 
-export default connectDb;

@@ -1,6 +1,6 @@
 # 🏹 Ranbhoomi — Scalable Competitive Programming & Interview Platform (Backend)
 
-Ranbhoomi is a **production-grade backend** for a competitive-programming and technical-interview platform in the spirit of LeetCode / HackerRank — built to survive real traffic spikes (contest stampedes, viral discussion threads, thousands of simultaneous leaderboard reads) without falling over.
+Ranbhoomi is a backend for a competitive-programming and technical-interview platform in the spirit of LeetCode / HackerRank. Its architecture is designed to handle contest traffic, discussion activity, and concurrent leaderboard reads; production-scale capacity has not been verified.
 
 The system leans hard into **asynchronous, event-driven architecture**: code execution is decoupled from the API tier via BullMQ + Redis, hot data paths (problems, leaderboards, roadmaps) are cached and request-coalesced to survive thundering-herd traffic, and every write-heavy surface (voting, progress tracking, payments) is built around atomic MongoDB operators instead of full-document reads and re-saves.
 
@@ -105,19 +105,35 @@ Each module has a full design doc under `/docs` covering functional & non-functi
 
 ```
 backend/
+├── features/          # Feature-first modules
+│   ├── auth/
+│   ├── users/
+│   ├── problems/
+│   ├── submissions/
+│   ├── contests/
+│   ├── community/
+│   ├── interviews/
+│   ├── payments/
+│   ├── roadmap/
+│   ├── comments/
+│   ├── ai/
+│   ├── tags/
+│   └── admin/
+│       ├── controller/ # HTTP and request/response translation
+│       ├── service/    # Feature use-cases and business rules
+│       ├── repository/ # Persistence/provider access
+│       └── route.js    # Feature route boundary
 ├── config/           # Environment, DB, Redis, OAuth configs
-├── controller/       # Route controllers (thin layer)
+├── controller/       # Compatibility controllers during migration
 ├── middleware/       # Auth, RBAC, rate limiting, validation
 ├── models/           # Mongoose schemas
 ├── route/            # API route definitions
-├── services/         # Business logic layer
+├── services/         # Compatibility services during migration
 ├── workers/          # BullMQ async workers
 ├── docs/             # Full module design docs (see index above)
 ├── index.js          # Application entry point
 ├── prod-server.js    # Production "Majestic Monolith" bootstrap
-├── Dockerfile
-├── docker-compose.yml
-└── prometheus.yml
+└── runtime.js        # Shared startup and graceful shutdown
 ```
 
 ---
@@ -207,17 +223,17 @@ backend/
 ## ⚙️ Setup Instructions (Local)
 
 ### 1️⃣ Prerequisites
-- Node.js ≥ 18
-- Docker & Docker Compose
-- MongoDB Atlas (or local MongoDB)
-- Redis
+- Node.js 22.3+ (latest Node 22 recommended; tests use experimental module mocks)
+- External MongoDB (for example, Atlas; a replica set is needed for payment transactions)
+- Upstash Redis with both TLS Redis and HTTPS REST credentials
 
 ### 2️⃣ Environment Variables (`.env`)
 
 ```env
 PORT=5000
+FRONTEND_URL=https://your-frontend.example.com
 MONGODB_URL=your_MONGODB_URL
-JWT_SECRET=your_JWT_SECRET
+JWT_SECRET=replace_with_a_random_secret_of_at_least_32_characters
 USER_EMAIL=your_USER_EMAIL
 USER_PASSWORD=your_USER_PASSWORD
 CLOUDINARY_NAME=your_CLOUDINARY_NAME
@@ -230,26 +246,79 @@ JUDGE0_API_HOST=judge0-ce.p.rapidapi.com
 GEMINI_API_KEY=your_GEMINI_API_KEY
 RAZORPAY_KEY_ID=your_RAZORPAY_KEY_ID
 RAZORPAY_KEY_SECRET=your_RAZORPAY_KEY_SECRET
-REDIS_URL=your_REDIS_URL
+RAZORPAY_WEBHOOK_SECRET=your_RAZORPAY_WEBHOOK_SECRET
+FIREBASE_PROJECT_ID=your_FIREBASE_PROJECT_ID
+UPSTASH_REDIS_URL=rediss://default:your_password@your-upstash-host:6379
+UPSTASH_REDIS_REST_URL=https://your-upstash-host
+UPSTASH_REDIS_REST_TOKEN=your_UPSTASH_REDIS_REST_TOKEN
 ```
+
+Create this `.env` in the backend directory. Configure MongoDB, JWT, frontend,
+all three Upstash settings, and both Razorpay keys (its client initializes when
+the app loads). Use a JWT secret of at least 32 characters. `FRONTEND_URL` accepts
+comma-separated browser origins without paths; use `http://localhost:5173` locally
+and HTTPS for production authentication cookies. Deployment environment variables
+take precedence over `.env`, with legacy `src/.env` used only as a fallback.
+
+The remaining provider settings enable Judge0 execution, email, Cloudinary uploads,
+Gemini assistance, Firebase Google sign-in, and Razorpay webhook verification.
+Master credentials are for the one-time seed. Supply real values for the features
+you use. `REDIS_URL` and `CLIENT_URL` are not application configuration keys.
+Upstash REST handles cache/state; its TLS Redis URI handles BullMQ and pub/sub.
+Use credentials for the same Upstash database across both interfaces.
 
 ### 3️⃣ Install Dependencies
 ```bash
-npm install
+npm ci
 ```
 
-### 4️⃣ Run with Docker (Recommended)
+### 4️⃣ Run Directly with Node.js
 ```bash
-docker-compose up --build
+npm start
 ```
+
+Run from the backend directory after configuring `.env`. This starts the API,
+WebSockets, workers, and scheduled jobs together. The default port is 5000;
+`GET /api/health` checks that the HTTP server responds, not provider readiness.
+On Windows PowerShell, use `npm.cmd ci` and `npm.cmd start` if script execution
+policy blocks `npm.ps1`.
+
+For development with API hot reload, run `npm run dev`, `npm run worker`, and
+`npm run scheduler` in three separate terminals. Do not also run `npm start`,
+which already includes all three roles. Set `NODE_ENV=production` in your
+deployment environment; `npm start` does not set it automatically.
+
+MongoDB can be hosted through Atlas or installed natively as a replica set for
+transactions. Keep Upstash for both its Redis TCP and REST APIs: a plain local
+Redis server alone does not replace the REST client used by this codebase.
+Code execution calls the hosted Judge0 API using `JUDGE0_API_HOST` and
+`JUDGE0_API_KEY`; no local judge is started. Never execute untrusted submissions
+directly in the backend process. Optional Prometheus/Grafana can run as native
+services, after a metrics endpoint and scrape configuration are implemented.
+
+### Validation
+
+Run `npm run validate` from the backend directory (verified with Node 22.14).
+It runs the architecture check followed by all test suites in
+`tests/*.test.js` and `tests/*.test.cjs`. The required
+`--experimental-vm-modules` and `--experimental-test-module-mocks` flags are
+already configured in the npm scripts.
+
+These checks validate module structure and behavior with mocked dependencies.
+No real MongoDB, Redis, Judge0, or payment integration tests, or load tests, have
+been run. Passing validation does not verify production-scale performance or
+end-to-end deployment readiness.
 
 ### 5️⃣ Create Master Admin (One-Time)
 ```bash
-node createMaster.js
+node seeding/createMaster.js
 ```
 
 ### 6️⃣ Metrics
-Prometheus scrape endpoint: `GET /metrics`
+The metric definitions in [`config/monitoring.js`](./config/monitoring.js) are
+retained for intentional monitoring integration. The current app does not mount
+`GET /metrics`, and no Prometheus scrape configuration is shipped. Configure an
+endpoint and a separate monitoring deployment before enabling scraping.
 
 ---
 
@@ -258,7 +327,7 @@ Prometheus scrape endpoint: `GET /metrics`
 This platform runs on Render's Free Tier with an Upstash Serverless Redis backend, so a couple of quirks apply:
 
 - ⏳ **Cold starts** — Render spins down free web services after 15 minutes of inactivity. Allow 50–60 seconds for the first request to wake the server; everything after that is fast.
-- 🏗️ **Consolidated architecture** — To fit the 512MB RAM ceiling and 10k-command/day Redis quota, the natively decoupled microservices (API, BullMQ workers, cron schedulers) currently run as a single "Majestic Monolith" process. Full rationale in [`docs/deployment-architecture.md`](./docs/deployment-architecture.md).
+- 🏗️ **Consolidated architecture** — To fit the 512MB RAM ceiling and 10k-command/day Redis quota, the API, BullMQ workers, and cron schedulers currently run as a single "Majestic Monolith" process. Full rationale in the [deployment guide](./docs/System%20Architecture%20%26%20Deployment%20Strategy.md).
 
 ---
 

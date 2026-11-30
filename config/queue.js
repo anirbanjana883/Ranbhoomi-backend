@@ -1,14 +1,12 @@
+import "./env.js";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
-import dotenv from "dotenv";
-
-dotenv.config();
 
 const redisUrl = process.env.UPSTASH_REDIS_URL;
 
 const connection = new IORedis(redisUrl || "redis://localhost:6379", {
   maxRetriesPerRequest: null,
-  tls: redisUrl && redisUrl.startsWith("rediss://") ? { rejectUnauthorized: false } : undefined, 
+  // rediss:// enables TLS with ioredis/Node's default certificate verification.
   connectTimeout: 15000, 
   keepAlive: 10000,
 });

@@ -7,7 +7,10 @@
     "start": "node --max-old-space-size=400 prod-server.js",
     "dev": "nodemon index.js",
     "worker": "node worker.js",
-    "scheduler": "node scheduler.js"
+    "scheduler": "node scheduler.js",
+    "check": "node --experimental-vm-modules scripts/check-architecture.mjs",
+    "test": "node --experimental-test-module-mocks --experimental-vm-modules --test tests/*.test.js tests/*.test.cjs",
+    "validate": "npm run check && npm test"
   },
   "author": "",
   "license": "ISC",

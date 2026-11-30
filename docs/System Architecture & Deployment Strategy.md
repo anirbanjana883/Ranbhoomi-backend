@@ -45,9 +45,51 @@ In production, the application is bootstrapped via `prod-server.js`. This single
 
 ---
 
+## Native Node.js Deployment
+
+Install Node.js 22 (validation was verified with 22.14), then run from the backend:
+
+```sh
+npm ci
+npm run validate
+npm start
+```
+
+On Windows PowerShell use `npm.cmd` if execution policy blocks `npm.ps1`.
+The start command runs [prod-server.js](../prod-server.js): API, WebSockets,
+workers, and scheduled jobs in one process. Supply `NODE_ENV=production` in the
+deployment environment and run under a non-administrator service account.
+Use a native process supervisor or a Node.js hosting runtime for restarts and
+logs. Allow at least 40 seconds for shutdown with the default 30-second deadline.
+
+Configure the backend `.env` using the [README example](../readme.md). Keep it
+private. Existing deployment variables take precedence over `.env`, and legacy
+`src/.env` is only a fallback. Configure MongoDB, JWT (at least 32 characters),
+frontend origins, all three Upstash settings, and Razorpay credentials.
+Set feature-specific provider credentials for execution, email, uploads and AI.
+
+### External services and alternatives
+
+| Service | Setup without local infrastructure packaging |
+| --- | --- |
+| MongoDB | Use Atlas or a native MongoDB installation configured as a replica set; transactions require it. Set `MONGODB_URL`. |
+| Cache, queues and pub/sub | Use the same Upstash database for `UPSTASH_REDIS_URL`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Native Redis alone is not a drop-in replacement for the REST client; that migration requires code changes. |
+| Untrusted code execution | Use the hosted Judge0 endpoint configured by `JUDGE0_API_HOST` and `JUDGE0_API_KEY`. Isolation is the provider's responsibility. Do not run submissions directly in the application process. |
+| Monitoring | Optionally install Prometheus/Grafana natively or use hosted monitoring. First integrate a metrics endpoint and scrape configuration; the app currently has metric definitions but no `/metrics` route. |
+
+### Separate development processes
+
+Run `npm run dev`, `npm run worker`, and `npm run scheduler` in separate terminals.
+Do not run the monolith alongside these processes. All use the same configured
+services. Tests live entirely under `backend/tests` and run offline with mocked
+dependencies; passing them does not establish live integration or load capacity.
+
 ## Future Scalability
 
-Because the codebase remains structurally decoupled (`/workers`, `/jobs`, `/controllers`), transitioning this monolith back into a true distributed microservice architecture on AWS ECS or Kubernetes requires zero code changes. It only requires updating the Dockerfiles/deployment scripts to boot the modules independently.
+The runtime supports separate API, worker, and scheduler processes. These can run
+as native services on separate hosts using shared MongoDB and Upstash settings.
+Multi-instance scaling still requires verifying scheduler ownership, Socket.IO
+routing, resource limits, and failure handling before production rollout.
 
 
 # ⚠️ Notice: Live Deployment & Free Tier Limitations

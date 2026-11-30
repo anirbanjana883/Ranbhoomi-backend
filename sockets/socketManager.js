@@ -1,14 +1,28 @@
 import { Server } from "socket.io";
-import jwt from "jsonwebtoken";
+import { authenticateToken } from "../middleware/isAuth.js";
+import { allowedOrigins } from "../config/env.js";
 import cookie from "cookie"; 
-import InterviewSession from "../models/interviewSessionModel.js";
-import Problem from "../models/problemModel.js";
-import { handleRunCode } from "./runHandler.js";
+import InterviewSession from "../features/interviews/model/interviewSessionModel.js";
+import Problem from "../features/problems/model/problemModel.js";
+import { handleRunCode } from "../features/execution/socket/runHandler.js";
 import redisClient from "../config/redis.js"; // Note: 'connection' removed as it's no longer used here
 
 // REDIS EXHAUST FIX: Node.js Memory Buffers
 const roomStateBuffer = new Map(); 
 const roomSaveTimers = new Map();  
+const pendingRoomSaves = new Set();
+
+// Called after Socket.IO disconnects clients, which can schedule final saves.
+export const flushSocketState = async () => {
+  for (const timer of roomSaveTimers.values()) clearTimeout(timer);
+  roomSaveTimers.clear();
+  await Promise.allSettled([...pendingRoomSaves]);
+  await Promise.all([...roomStateBuffer].map(async ([roomID, state]) => {
+    if (state.code !== undefined) await redisClient.set(`interview:session:${roomID}:code`, state.code, { ex: 86400 });
+    if (state.language !== undefined) await redisClient.set(`interview:session:${roomID}:language`, state.language, { ex: 86400 });
+  }));
+  roomStateBuffer.clear();
+};
 
 const scheduleRedisSave = (roomID) => {
   if (roomSaveTimers.has(roomID)) {
@@ -16,7 +30,9 @@ const scheduleRedisSave = (roomID) => {
   }
 
   // Wait 3 seconds after user STOP typing before hitting Redis
-  roomSaveTimers.set(roomID, setTimeout(async () => {
+  roomSaveTimers.set(roomID, setTimeout(() => {
+    roomSaveTimers.delete(roomID);
+    const save = (async () => {
     const state = roomStateBuffer.get(roomID);
     if (!state) return;
 
@@ -31,20 +47,23 @@ const scheduleRedisSave = (roomID) => {
     } catch (err) {
       console.error("[Redis] Background save error:", err);
     }
+    })();
+    pendingRoomSaves.add(save);
+    void save.finally(() => pendingRoomSaves.delete(save));
   }, 3000));
 };
 
 export const initSockets = (httpServer) => {
   const io = new Server(httpServer, {
     cors: {
-      origin: ["http://localhost:5173", process.env.FRONTEND_URL],
+      origin: allowedOrigins(),
       methods: ["GET", "POST", "PUT", "PATCH"],
       credentials: true,
     },
   });
 
   // AUTH MIDDLEWARE 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       let token = socket.handshake.auth?.token || socket.handshake.query?.token;
 
@@ -58,17 +77,12 @@ export const initSockets = (httpServer) => {
         return next(new Error("Authentication required"));
       }
 
-      jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-        if (err) {
-          console.error(`[Socket Auth] Token verification failed: ${err.message}`);
-          return next(new Error("Invalid or expired token"));
-        }
-        socket.userId = String(decoded.userId || decoded.id);
-        next();
-      });
+      const user = await authenticateToken(token);
+      socket.userId = String(user._id);
+      next();
     } catch (error) {
       console.error("[Socket Auth] Middleware crash:", error);
-      next(new Error("Internal server error"));
+      next(new Error("Invalid or expired token"));
     }
   });
 

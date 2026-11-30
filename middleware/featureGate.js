@@ -1,4 +1,4 @@
-import User from "../models/userModel.js";
+import User from "../features/users/model/userModel.js";
 
 // plan features
 export const PLANS = {

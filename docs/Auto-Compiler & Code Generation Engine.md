@@ -216,6 +216,6 @@ The lifecycle of code generation and execution is divided into two phases: **For
 
 ## 12. Future Improvements
 
-- **Custom Judge Images**: Migrating from standard Judge0 to custom Docker images with pre-compiled parsing libraries (e.g., `#include "RanbhoomiIO.h"`). This would completely remove the need to append parsing logic to every submission, saving bandwidth and compilation time.
+- **Provider-side Parsing Libraries**: A managed judge supporting pre-installed parsing libraries could reduce generated driver size. This would require provider support and is not part of the current implementation.
 - **WASM Client-Side Execution**: Compiling the generated C++ driver code into WebAssembly (WASM) to allow users to execute test cases locally in their browser without pinging the backend, reducing server costs by up to 80% for "Run" actions.
 - **Expanded Language DSL**: Adding generators for Rust, Go, and JavaScript (Node), which require specialized memory management and async/await driver wrappers.

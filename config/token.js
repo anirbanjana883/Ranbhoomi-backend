@@ -1,15 +1,7 @@
-import jwt from "jsonwebtoken";
+﻿import jwt from "jsonwebtoken";
+export default function genToken(userId, role, tokenVersion = 0) {
+  return jwt.sign({ userId: String(userId), role, tokenVersion }, process.env.JWT_SECRET, {
+    expiresIn: "7d", algorithm: "HS256", issuer: "ranbhoomi", audience: "ranbhoomi-web",
+  });
+}
 
-const genToken = (userId, role) => { 
-  try {
-    const token = jwt.sign({ userId, role }, process.env.JWT_SECRET, {
-      expiresIn: "7d",
-    });
-    return token;
-  } catch (error) {
-    console.error("Error generating JWT:", error);
-    throw new Error("Token generation failed");
-  }
-};
-
-export default genToken;

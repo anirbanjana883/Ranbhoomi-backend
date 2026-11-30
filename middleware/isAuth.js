@@ -1,28 +1,27 @@
-import jwt from "jsonwebtoken";
+﻿import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import { userRepository } from "../features/auth/repository/authRepository.js";
 
-const isAuth = (req, res, next) => {
+export async function authenticateToken(token) {
+  const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+    algorithms: ["HS256"], issuer: "ranbhoomi", audience: "ranbhoomi-web",
+  });
+  if (!mongoose.isObjectIdOrHexString(decoded.userId)) throw new Error("Invalid session");
+  const user = await userRepository.findById(decoded.userId);
+  if (!user || (user.tokenVersion || 0) !== (decoded.tokenVersion || 0)) throw new Error("Session revoked");
+  return user;
+}
+export default async function isAuth(req, res, next) {
   try {
-
     const token = req.cookies?.token;
-
-    if (!token) {
-      return res.status(401).json({ message: "User not authenticated" });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    req.userRole = decoded.role;
-
-    if (!decoded || !decoded.userId) {
-      return res.status(403).json({ message: "Invalid or expired token" });
-    }
-
-    req.userId = decoded.userId;
+    if (!token) return res.status(401).json({ success: false, message: "Sign in to continue" });
+    const user = await authenticateToken(token);
+    req.userId = String(user._id);
+    req.userRole = user.role;
+    req.user = user;
     next();
-  } catch (error) {
-    console.error("isAuth Middleware Error:", error.message);
-    return res.status(401).json({ message: "Authentication failed" });
+  } catch {
+    res.status(401).json({ success: false, message: "Your session has expired. Sign in again" });
   }
-};
+}
 
-export default isAuth;

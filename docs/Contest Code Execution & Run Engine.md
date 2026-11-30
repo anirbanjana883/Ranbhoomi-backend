@@ -142,4 +142,4 @@ To maintain sub-second latencies under extreme load, this module aggressively de
 - **Double Event Emission:** The Socket Gateway doesn't just ping the user that their code finished; it also broadcasts a leaderboard-updated ping to the entire contest room so everyone sees the ranks shift in real-time.
 
 ## 12. Future Improvements
-- **Containerized Judge Isolation**: Move from managed Judge0 APIs to a self-hosted, auto-scaling Kubernetes cluster of Judge0 workers dedicated solely to the `contest-dispatch-queue` to guarantee unmetered throughput during grandmaster tournaments.
+- **Dedicated Managed Judge Capacity**: Evaluate a managed execution service with reserved contest capacity and verified isolation. Capacity and rate limits must be measured before large tournaments.

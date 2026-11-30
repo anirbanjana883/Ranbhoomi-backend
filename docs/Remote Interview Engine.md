@@ -153,7 +153,7 @@ Below is the step-by-step request flow from the client to the backend during an 
 - **Abuse Prevention:**
   - **Rate Limiting:** WebSockets are rate-limited to prevent malicious flooding of `code-change` events.
   - **Execution Spam:** `run_code` events are throttled per user (e.g., max 1 execution per 5 seconds) to prevent queue overwhelming.
-  - **RCE Sandboxing:** User code is strictly executed inside isolated Docker containers with dropped privileges, disabled network access, and strict memory/CPU limits.
+  - **RCE Sandboxing:** User code is sent to the hosted Judge0 service with configured resource limits. Isolation is the provider's responsibility; interview code is not executed in the backend process.
 
 ---
 
